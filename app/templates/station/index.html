@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ config['STATION_NAME'] }} · 工单操作页{% endblock %}
+{% block header %}🛠 {{ config['STATION_NAME'] }}{% endblock %}
+{% block badges %}<span class="badge">站点代号 {{ config['STATION_CODE'] }}</span>{% endblock %}
+
+{% block content %}
+
+<div class="card" id="upload">
+  <h2><span class="step">1</span>上传本月工单 CSV（重报即整表换版）</h2>
+  <p class="hint">
+    CSV 非空，每行两列：<b>本站唯一工单号, 停机分钟</b>。停机分钟为
+    <b>0～65535</b> 的整数；可含一行中文/英文表头。重复工单号、越界或非整数分钟会被整单拒绝。
+    重新上传成功后生成新版本并整体替换当前表，历史版本保留供所选报告核算。
+  </p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert {{ 'ok' if category == 'upload_ok' else 'err' }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+    <label class="field" for="csv_file">选择 CSV 文件</label>
+    <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" required>
+    <div>
+      <button class="btn" type="submit">上传并整表换版</button>
+    </div>
+  </form>
+
+  <p class="hint" style="margin-top:14px">
+    当前版本：
+    {% if current %}
+      <span class="tag current">v{{ current }}</span>
+    {% else %}
+      <span class="tag old">尚未报送</span>
+    {% endif %}
+  </p>
+</div>
+
+<div class="card" id="versions">
+  <h2><span class="step">2</span>报送版本记录</h2>
+  {% if versions %}
+  <table class="data">
+    <thead>
+      <tr><th>版号</th><th>状态</th><th>报送时间</th><th>归属月份</th>
+          <th>原始文件</th><th class="num">工单行数</th></tr>
+    </thead>
+    <tbody>
+      {% for v in versions %}
+      <tr>
+        <td class="mono"><b>v{{ v.id }}</b></td>
+        <td>
+          {% if v.id == current %}<span class="tag current">当前版</span>
+          {% else %}<span class="tag old">历史版</span>{% endif %}
+        </td>
+        <td class="mono">{{ v.uploaded_at }}</td>
+        <td>{{ v.month }}</td>
+        <td>{{ v.original_filename or '—' }}</td>
+        <td class="num">{{ v.row_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">还没有任何报送版本，请先上传 CSV。</p>
+  {% endif %}
+</div>
+
+<div class="card" id="query">
+  <h2><span class="step">3</span>凭报告号查询超过复核阈值的本站工单</h2>
+  <form action="{{ url_for('index') }}" method="get">
+    <label class="field" for="report_no">报告号</label>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <input type="text" id="report_no" name="report_no"
+             value="{{ query.report_no if query else '' }}"
+             placeholder="例如 R20261126-153012-A1B2" style="flex:1; min-width:260px;">
+      <button class="btn" type="submit">查询本站超长工单</button>
+    </div>
+  </form>
+
+  {% if query %}
+    <div style="margin-top:18px">
+      {% if query.state == 'not_found' or query.state == 'upstream_error' or query.state == 'bad_request' %}
+        <div class="alert err">{{ query.error }}</div>
+
+      {% elif query.state == 'version_mismatch' %}
+        <div class="banner-mismatch">
+          <div class="icon">⚠️</div>
+          <h3 style="margin:8px 0">版本不符：本站数据已换版，请重算</h3>
+          <p>
+            报告 <span class="mono"><b>{{ query.report_no }}</b></span>
+            依据本站 <span class="tag old">v{{ query.wanted_version }}</span> 核算，
+            本站当前版为
+            {% if query.current_version %}
+              <span class="tag current">v{{ query.current_version }}</span>
+            {% else %}
+              <span class="tag old">尚未报送</span>
+            {% endif %}
+            ，两者不一致。
+          </p>
+          <p class="muted">按要求此处只提示重算，不展示任何工单。请到汇总端按当前两站版本重新核算，再凭新报告号查询。</p>
+          <a class="btn secondary" href="{{ config['AGGREGATOR_PUBLIC_URL'] }}/" target="_blank" rel="noopener">
+            前往汇总端重算
+          </a>
+        </div>
+
+      {% elif query.state == 'ok' %}
+        <div class="alert ok">
+          报告 <span class="mono"><b>{{ query.report_no }}</b></span>
+          核算于 {{ query.report_created_at }}；本站当前版
+          <span class="tag current">v{{ query.version }}</span>
+          与报告一致。复核阈值为
+          <b>{{ query.threshold_text or query.threshold_real }}</b> 分钟
+          （精确值 {{ query.threshold_num }}/{{ query.threshold_den }}）。
+        </div>
+        {% if query.orders %}
+        <p>共有 <b style="color:var(--err)">{{ query.orders|length }}</b> 笔工单严格超过复核阈值：</p>
+        <table class="data">
+          <thead><tr><th>#</th><th>工单号</th><th class="num">停机分钟</th>
+              <th class="num">超出阈值</th></tr></thead>
+          <tbody>
+            {% for o in query.orders %}
+            <tr>
+              <td class="muted">{{ loop.index }}</td>
+              <td class="mono">{{ o.work_order }}</td>
+              <td class="num"><b>{{ o.minutes }}</b></td>
+              <td class="num muted">+{{ '%.1f'|format(o.minutes - query.threshold_real) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <div class="alert ok">没有超过复核阈值的本站工单。</div>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+{% endblock %}

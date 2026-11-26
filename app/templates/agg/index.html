@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}汇总核算端 · 长停机复核阈值{% endblock %}
+{% block header %}📊 两站长停机复核 · 汇总核算端{% endblock %}
+{% block badges %}<span class="badge">只取经 HTTP 的版号与区间计数</span>{% endblock %}
+
+{% block content %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    <div class="alert {{ 'err' if category == 'calc_error' else 'ok' }}">{{ message }}</div>
+  {% endfor %}
+{% endwith %}
+
+<div class="card" id="calculate">
+  <h2><span class="step">1</span>选择两站报送版并核算</h2>
+  <p class="hint">
+    四分位规则：两站合计 n 笔按时长升序，第 <span class="mono">⌈n/4⌉</span>、
+    <span class="mono">⌈3n/4⌉</span> 项分别为下、上四分位值；
+    复核阈值 = 上四分位 + 1.5 ×（上四分位 − 下四分位）。
+    核算期间各站仍可重报，所有统计请求都锁定此处选择的版号。
+  </p>
+
+  <form action="{{ url_for('calculate') }}" method="post">
+    <div class="grid-2">
+      {% for key, info in remote.items() %}
+      {% set s = info.station %}
+      <div>
+        <label class="field" for="{{ key }}_version">
+          {{ s.name }}（代号 {{ s.code }}）报送版
+        </label>
+        <input list="list_{{ key }}" id="{{ key }}_version"
+               name="{{ key }}_version" inputmode="numeric"
+               placeholder="选择或输入版号，如 1" required
+               value="{{ info.data.current_version if info.data and info.data.current_version else '' }}">
+        <datalist id="list_{{ key }}">
+          {% if info.data %}
+            {% for v in info.data.versions %}
+              <option value="{{ v.version }}">
+                v{{ v.version }} · {{ v.uploaded_at }} · {{ v.row_count }} 行 · {{ v.filename or '' }}
+              </option>
+            {% endfor %}
+          {% endif %}
+        </datalist>
+        {% if info.error %}
+          <p class="unreachable">⚠ 无法从 {{ s.url }} 拉取版本列表（{{ info.error[:80] }}）。
+            站点恢复后可刷新本页；若确知版号，也可直接手填后核算，核算时会再次请求统计接口。</p>
+        {% elif info.data %}
+          <p class="hint" style="margin:4px 0 0">
+            连通正常，当前版
+            {% if info.data.current_version %}<b>v{{ info.data.current_version }}</b>
+            {% else %}<b>无（尚未上传）</b>{% endif %}
+            ，共 {{ info.data.versions|length }} 个报送版。
+          </p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <button class="btn" type="submit">开始核算并生成报告</button>
+  </form>
+
+  <p class="hint" style="margin-top:14px">
+    用量上限：每次核算对每站最多 <b>33</b> 次统计请求、接收计数项最多 <b>768</b> 项（总数也算 1 项）。
+  </p>
+</div>
+
+<div class="card">
+  <h2><span class="step">2</span>历史报告</h2>
+  {% if reports %}
+  <table class="data">
+    <thead>
+      <tr>
+        <th>报告号</th><th>生成时间</th><th class="num">n</th>
+        <th class="num">Q1</th><th class="num">Q3</th>
+        <th class="num">阈值</th><th>两站版本</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in reports %}
+      <tr>
+        <td><a class="mono" href="{{ url_for('report_page', report_no=r.report_no) }}">
+          <b>{{ r.report_no }}</b></a></td>
+        <td class="mono">{{ r.created_at }}</td>
+        <td class="num">{{ r.n }}</td>
+        <td class="num">{{ r.q1 }}</td>
+        <td class="num">{{ r.q3 }}</td>
+        <td class="num"><b>{{ r.threshold_real }}</b></td>
+        <td class="mono" style="font-size:12.5px">
+          {{ r.s1_code }}=v{{ r.s1_version }} / {{ r.s2_code }}=v{{ r.s2_version }}
+        </td>
+        <td class="links"><a href="{{ url_for('report_page', report_no=r.report_no) }}">查看</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">还没有成功生成的报告。任一站统计失败时不会产生报告。</p>
+  {% endif %}
+</div>
+
+{% endblock %}

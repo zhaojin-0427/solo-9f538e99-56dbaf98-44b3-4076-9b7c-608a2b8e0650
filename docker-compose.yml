@@ -1,0 +1,85 @@
+services:
+  station1:
+    build: .
+    image: repair-threshold:latest
+    command: ["python", "-m", "app.station"]
+    environment:
+      STATION_CODE: station1
+      STATION_NAME: 维修站一
+      DB_PATH: /data/station1.db
+      AGGREGATOR_URL: http://aggregator:5000
+      AGGREGATOR_PUBLIC_URL: http://localhost:5000
+      PUBLIC_BASE_URL: http://localhost:5001
+      PORT: "5000"
+    ports:
+      - "5001:5000"
+    volumes:
+      - station1-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3).status==200 else 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  station2:
+    build: .
+    image: repair-threshold:latest
+    command: ["python", "-m", "app.station"]
+    environment:
+      STATION_CODE: station2
+      STATION_NAME: 维修站二
+      DB_PATH: /data/station2.db
+      AGGREGATOR_URL: http://aggregator:5000
+      AGGREGATOR_PUBLIC_URL: http://localhost:5000
+      PUBLIC_BASE_URL: http://localhost:5002
+      PORT: "5000"
+    ports:
+      - "5002:5000"
+    volumes:
+      - station2-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3).status==200 else 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  aggregator:
+    build: .
+    image: repair-threshold:latest
+    command: ["python", "-m", "app.aggregator"]
+    environment:
+      DB_PATH: /data/aggregator.db
+      PORT: "5000"
+      STATION1_CODE: station1
+      STATION1_NAME: 维修站一
+      STATION1_URL: http://station1:5000
+      STATION1_PUBLIC_URL: http://localhost:5001
+      STATION2_CODE: station2
+      STATION2_NAME: 维修站二
+      STATION2_URL: http://station2:5000
+      STATION2_PUBLIC_URL: http://localhost:5002
+    ports:
+      - "5000:5000"
+    volumes:
+      - aggregator-data:/data
+    depends_on:
+      station1:
+        condition: service_healthy
+      station2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=3).status==200 else 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  station1-data:
+  station2-data:
+  aggregator-data:

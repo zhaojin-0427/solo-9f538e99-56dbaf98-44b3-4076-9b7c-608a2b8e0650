@@ -1,0 +1,5 @@
+# 仅本地跑 tests/e2e_run.py 与 pytest 套件时需要；
+# Docker 镜像运行本身只依赖 requirements.txt 中的 Flask。
+-r requirements.txt
+requests>=2.31
+pytest>=8.0

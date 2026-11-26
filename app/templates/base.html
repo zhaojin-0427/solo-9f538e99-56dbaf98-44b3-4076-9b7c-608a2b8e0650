@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}维修站工单系统{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="topbar">
+    <h1>{% block header %}维修站工单系统{% endblock %}</h1>
+    {% block badges %}{% endblock %}
+    <span class="sub">长停机复核 · 本月工单 · 整表换版</span>
+  </div>
+  <div class="wrap">
+    {% block content %}{% endblock %}
+    <div class="footer-note">
+      Flask · SQLite · 两站独立库 · 汇总核算只经 HTTP 读取版号与区间计数
+    </div>
+  </div>
+</body>
+</html>

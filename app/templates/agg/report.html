@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}报告 {{ r.report_no }}{% endblock %}
+{% block header %}📋 复核报告{% endblock %}
+{% block badges %}<span class="badge">{{ r.report_no }}</span>{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+    <div>
+      <div class="report-no">{{ r.report_no }}</div>
+      <div class="hint" style="margin-bottom:0">生成时间：<span class="mono">{{ r.created_at }}</span></div>
+    </div>
+    <div class="pill-row">
+      <a class="btn ghost small" href="{{ url_for('api_report', report_no=r.report_no) }}">查看 JSON</a>
+      <a class="btn secondary small" href="{{ url_for('index') }}">返回汇总页</a>
+    </div>
+  </div>
+
+  <div class="kv" style="margin-top:18px">
+    <div class="item"><div class="k">两站工单总数 n</div><div class="v">{{ r.n }}</div></div>
+    <div class="item"><div class="k">下四分位 Q1（第 {{ r.rank_q1 }} 项 · ⌈n/4⌉）</div>
+      <div class="v">{{ r.q1 }}<span class="muted" style="font-size:13px"> 分钟</span></div></div>
+    <div class="item"><div class="k">上四分位 Q3（第 {{ r.rank_q3 }} 项 · ⌈3n/4⌉）</div>
+      <div class="v">{{ r.q3 }}<span class="muted" style="font-size:13px"> 分钟</span></div></div>
+    <div class="item"><div class="k">四分位距 IQR</div><div class="v">{{ r.iqr }}</div></div>
+    <div class="item"><div class="k">复核阈值 Q3+1.5·IQR</div>
+      <div class="v big">{{ r.threshold_text }}</div></div>
+  </div>
+  <p class="hint" style="margin-top:10px">
+    阈值精确分数：<span class="mono">{{ r.threshold_num }}/{{ r.threshold_den }}</span>
+    分钟；站点按“停机分钟严格大于阈值”筛单（整数比较
+    <span class="mono">minutes × {{ r.threshold_den }} &gt; {{ r.threshold_num }}</span>）。
+  </p>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>两站报送版本（核算锁定版）</h2>
+    <table class="data">
+      <thead><tr><th>站点</th><th>代号</th><th>报告所列版本</th><th>站点查询入口</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>{{ r.s1_name }}</td><td class="mono">{{ r.s1_code }}</td>
+          <td><span class="tag current">v{{ r.s1_version }}</span></td>
+          <td class="links">
+            {% if r.station1_public_url %}
+              <a href="{{ r.station1_public_url }}/?report_no={{ r.report_no }}#query"
+                 target="_blank" rel="noopener">打开本站结果 ↗</a>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td>{{ r.s2_name }}</td><td class="mono">{{ r.s2_code }}</td>
+          <td><span class="tag current">v{{ r.s2_version }}</span></td>
+          <td class="links">
+            {% if r.station2_public_url %}
+              <a href="{{ r.station2_public_url }}/?report_no={{ r.report_no }}#query"
+                 target="_blank" rel="noopener">打开本站结果 ↗</a>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="hint">
+      若站点当前版与本报告所列版本不一致，站点页只会提示重新核算，不展示工单。
+    </p>
+    <div>
+      <label class="field">维修站一查询地址</label>
+      <span class="code-url">{{ r.station1_public_url or 'http://站点1' }}/?report_no={{ r.report_no }}#query</span>
+      <label class="field">维修站二查询地址</label>
+      <span class="code-url">{{ r.station2_public_url or 'http://站点2' }}/?report_no={{ r.report_no }}#query</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>实际用量（统计请求 / 计数项）</h2>
+    <table class="data">
+      <thead>
+        <tr><th>站点</th><th class="num">HTTP 统计请求</th>
+            <th class="num">区间统计次数<br><span style="font-weight:400">(含取总数 1 次)</span></th>
+            <th class="num">接收计数项<br><span style="font-weight:400">(总数也算 1 项)</span></th>
+            <th>限额核对</th></tr>
+      </thead>
+      <tbody>
+        {% for u in r.usage.stations %}
+        <tr>
+          <td>{{ u.name }}<br><span class="muted mono" style="font-size:11px">{{ u.code }} · v{{ u.version }}</span></td>
+          <td class="num"><b>{{ u.http_requests }}</b> / 33</td>
+          <td class="num"><b>{{ u.stat_operations }}</b> / 33</td>
+          <td class="num"><b>{{ u.count_items }}</b> / 768</td>
+          <td>
+            {% if u.within_limits %}<span class="tag limit-ok">≤33 请求且 ≤768 项</span>
+            {% else %}<span class="tag old">超限</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>两站合计 / 耗时</th>
+          <th class="num">{{ r.usage.total_http_requests }}</th>
+          <th class="num muted">—</th>
+          <th class="num">{{ r.usage.total_count_items }}</th>
+          <th class="num muted">{{ r.usage.elapsed_ms }} ms</th>
+        </tr>
+      </tfoot>
+    </table>
+    <p class="hint">
+      二分定位 Q1/Q3：每站先 1 次取总数，之后每轮把两个累计区间合并为 1 个 HTTP 请求，
+      值域 0～65535 最多 16 轮。最坏每站 17 个 HTTP 请求 / 49 个计数项；
+      即使把合并区间逐个计为一次统计，含取总数也仅 33 次区间统计。
+    </p>
+  </div>
+</div>
+
+{% endblock %}

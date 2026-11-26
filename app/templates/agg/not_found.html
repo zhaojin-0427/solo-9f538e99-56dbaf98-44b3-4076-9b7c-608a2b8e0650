@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}报告不存在{% endblock %}
+{% block header %}📋 复核报告{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="alert err">
+    报告 <span class="mono"><b>{{ report_no }}</b></span> 不存在。
+    任一站统计失败时不会生成报告；请核对报告号，或返回汇总页重新核算。
+  </div>
+  <a class="btn" href="{{ url_for('index') }}">返回汇总页</a>
+</div>
+{% endblock %}
